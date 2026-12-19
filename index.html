@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Ashen Mile</title>
+<link rel="icon" href="data:,">
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0c080b; font-family: "Trebuchet MS", system-ui, sans-serif; color: #f1e4d0; user-select: none; }
@@ -64,7 +65,7 @@
 
 <div id="menu" class="screen">
   <div class="logo stencil"><span class="a">ASHEN</span><span class="b">MILE</span></div>
-  <p>The highway is full of ash husks. They leap onto your truck and tear at the hull. Swerve close to wrecks, barriers and guardrails to scrape them off, or shoot them with the bed gun.</p>
+  <p>Drive the Thar highway at dusk. When husks latch onto your truck, scrape them off against wrecks and guardrails, or shoot them with the bed gun.</p>
   <div class="keys">
     <b>A / D &nbsp;or&nbsp; ← / →</b><span>Steer</span>
     <b>W / S &nbsp;or&nbsp; ↑ / ↓</b><span>Floor it / brake</span>
@@ -93,7 +94,7 @@ import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 // ---------- constants ----------
 const ROAD_W = 14, HALF = ROAD_W / 2, CAR_LIMIT = 6.1, SPAWN_Z = -230, DESPAWN_Z = 25;
 const LANES = [-ROAD_W / 3, 0, ROAD_W / 3];
-const FOG_COL = new THREE.Color(0xb0604a);
+const FOG_COL = new THREE.Color(0xb67d54);
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[(Math.random() * a.length) | 0];
 
@@ -110,11 +111,11 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(FOG_COL, 45, 215);
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 800);
 
-scene.add(new THREE.HemisphereLight(0xffc0a0, 0x2a1a26, 1.15));
-const sun = new THREE.DirectionalLight(0xff9a5a, 2.6);
-sun.position.set(-30, 22, -60);
+scene.add(new THREE.HemisphereLight(0xffdec0, 0x7c5142, 1.55));
+const sun = new THREE.DirectionalLight(0xffbb76, 2.72);
+sun.position.set(-34, 19, -60);
 scene.add(sun);
-const rim = new THREE.DirectionalLight(0x6a8aff, 0.6);
+const rim = new THREE.DirectionalLight(0xacc5de, 1.0);
 rim.position.set(20, 10, 30);
 scene.add(rim);
 
@@ -145,13 +146,13 @@ const postMat = new THREE.ShaderMaterial({
       col = aces(col * uExposure);
       col = pow(col, vec3(1.0 / 2.2));
       float l = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(col, col * vec3(0.78, 0.95, 1.12), (1.0 - l) * 0.45);
-      col = mix(col, col * vec3(1.12, 0.98, 0.84), l * 0.35);
+      col = mix(col, col * vec3(0.88, 0.99, 1.09), (1.0 - l) * 0.35);
+      col = mix(col, col * vec3(1.10, 1.00, 0.86), l * 0.26);
       col = mix(vec3(l), col, 1.12);
-      col *= 1.0 - smoothstep(0.45, 1.05, r) * 0.7;
+      col *= 1.0 - smoothstep(0.45, 1.05, r) * 0.42;
       col = mix(col, vec3(0.55, 0.02, 0.02), clamp(uDamage, 0.0, 1.0) * smoothstep(0.25, 0.9, r) * 0.85);
-      col += (hash(vUv * uRes + fract(uTime * 13.0) * 91.0) - 0.5) * 0.07;
-      col *= 0.97 + 0.03 * sin(vUv.y * uRes.y * 1.5);
+      col += (hash(vUv * uRes + fract(uTime * 13.0) * 91.0) - 0.5) * 0.032;
+      
       gl_FragColor = vec4(col, 1.0);
     }`
 });
@@ -165,28 +166,6 @@ float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
 float fbm(vec2 p){ float v = 0.0, a = 0.5; for(int i=0;i<4;i++){ v += a*noise(p); p *= 2.03; a *= 0.5; } return v; }
 `;
-const NOISE3 = `
-float am_h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
-float am_n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-  return mix(mix(mix(am_h3(i), am_h3(i+vec3(1,0,0)), f.x), mix(am_h3(i+vec3(0,1,0)), am_h3(i+vec3(1,1,0)), f.x), f.y),
-             mix(mix(am_h3(i+vec3(0,0,1)), am_h3(i+vec3(1,0,1)), f.x), mix(am_h3(i+vec3(0,1,1)), am_h3(i+vec3(1,1,1)), f.x), f.y), f.z); }
-`;
-// Inject custom GLSL into a standard material (keeps lighting, adds procedural detail in object space)
-function shaderize(mat, key, anchor, code) {
-  mat.customProgramCacheKey = () => key;
-  mat.onBeforeCompile = s => {
-    s.uniforms.uTime = shared.time;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLocal;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLocal;\nuniform float uTime;\n' + NOISE3)
-      .replace(anchor, anchor + '\n' + code);
-  };
-  return mat;
-}
-const RUST_CODE = `
-  float rr = am_n3(vLocal * 2.2) * 0.65 + am_n3(vLocal * 9.0) * 0.35;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.28, 0.1, 0.035), smoothstep(0.6, 0.7, rr) * 0.85);
-  diffuseColor.rgb *= 0.85 + 0.3 * am_n3(vLocal * 30.0);`;
 const WORLD_VERT = `
 #include <fog_pars_vertex>
 varying vec3 vW;
@@ -200,24 +179,23 @@ void main(){
 // ---------- sky ----------
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { uTime: shared.time, uSun: { value: new THREE.Vector3(-0.32, 0.09, -1).normalize() }, uFog: { value: FOG_COL } },
+  uniforms: { uTime: shared.time, uSun: { value: new THREE.Vector3(-0.34, 0.09, -1).normalize() }, uFog: { value: FOG_COL } },
   vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: `${NOISE_GLSL}
     uniform float uTime; uniform vec3 uSun; uniform vec3 uFog; varying vec3 vDir;
     void main(){
       vec3 d = normalize(vDir); float h = d.y;
       vec3 fogS = pow(uFog, vec3(1.0 / 2.2));
-      vec3 mid = vec3(0.46, 0.17, 0.25), top = vec3(0.05, 0.04, 0.11);
+      vec3 mid = vec3(0.48, 0.37, 0.40), top = vec3(0.16, 0.20, 0.31);
       vec3 col = mix(fogS, mid, smoothstep(0.0, 0.2, h));
       col = mix(col, top, smoothstep(0.2, 0.75, h));
       float s = max(dot(d, uSun), 0.0);
-      col += vec3(1.0, 0.5, 0.2) * pow(s, 9.0) * 0.55;
-      float disc = smoothstep(0.9965, 0.998, s);
-      float bands = step(0.5, fract((d.y - uSun.y) * 160.0)) * step(d.y, uSun.y + 0.01);
-      col = mix(col, vec3(1.0, 0.85, 0.55), disc * (1.0 - bands * 0.85));
+      col += vec3(0.87, 0.53, 0.21) * pow(s, 14.0) * 0.48;
+      float disc = smoothstep(0.99905, 0.99926, s);
+      col = mix(col, vec3(1.55, 1.18, 0.70), disc);
       vec2 uv = d.xz / max(h + 0.12, 0.04);
-      float smoke = fbm(uv * 0.5 + vec2(uTime * 0.012, uTime * 0.004));
-      col = mix(col, vec3(0.12, 0.06, 0.09), smoothstep(0.5, 0.85, smoke) * smoothstep(0.03, 0.35, h) * 0.65);
+      float clouds = fbm(uv * vec2(0.9, 0.23) + vec2(uTime * 0.008, 0.0));
+      col = mix(col, vec3(0.57, 0.38, 0.33), smoothstep(0.52, 0.76, clouds) * smoothstep(0.035, 0.18, h) * 0.55);
       if (h < 0.0) col = fogS;
       gl_FragColor = vec4(pow(col, vec3(2.2)), 1.0);
     }`
@@ -226,18 +204,20 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(650, 32, 16), skyMat);
 sky.renderOrder = -1;
 scene.add(sky);
 
-// Distant mesas: flat stylized silhouettes in two depth layers
-const mesaMats = [new THREE.MeshBasicMaterial({ color: 0x8a4a44, fog: false }), new THREE.MeshBasicMaterial({ color: 0x4a2430, fog: false })];
-for (let layer = 0; layer < 2; layer++) {
-  for (let i = 0; i < 9; i++) {
-    const r = rand(25, 70), h = rand(12, 40) * (layer ? 0.8 : 1.2);
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r * rand(0.55, 0.8), r, h, 6 + (i % 3)), mesaMats[layer]);
-    const ang = -Math.PI / 2 + (i / 8 - 0.5) * 2.6 + rand(-0.12, 0.12), dist = layer ? 380 : 520;
-    m.position.set(Math.cos(ang) * dist, h / 2 - 1, Math.sin(ang) * dist);
-    m.rotation.y = rand(0, 6);
-    scene.add(m);
-  }
+// The skyline sits beyond the moving road and its roadside dunes.
+const ridgeMaterial = new THREE.MeshBasicMaterial({ color: 0xa57152, fog: false });
+const ridge = new THREE.Shape();
+ridge.moveTo(-530, -10);
+for (let x = -530; x <= 530; x += 8) {
+  const hills = 10 + 5 * Math.sin(x * .014) + 4 * Math.cos(x * .027) + 1.2 * Math.sin(x * .073);
+  ridge.lineTo(x, hills);
 }
+ridge.lineTo(530, -10);
+ridge.closePath();
+const skyline = new THREE.Mesh(new THREE.ShapeGeometry(ridge), ridgeMaterial);
+skyline.position.z = -335;
+skyline.material.side = THREE.DoubleSide;
+scene.add(skyline);
 
 // ---------- road & ground ----------
 const roadMat = new THREE.ShaderMaterial({
@@ -251,29 +231,31 @@ const roadMat = new THREE.ShaderMaterial({
       float x = vW.x, z = vW.z - uOffset;
       vec2 p = vec2(x, z);
       float n = fbm(p * 0.7);
-      vec3 col = vec3(0.16, 0.15, 0.16) * (0.7 + n * 0.6);
+      vec3 col = vec3(0.195, 0.177, 0.161) * (0.7 + n * 0.6);
       float wear = smoothstep(0.35, 0.75, fbm(p * 0.12 + 3.0));
       col = mix(col, vec3(0.26, 0.21, 0.18), wear * 0.4);
-      float c = abs(noise(vec2(x * 0.5, z * 0.12)) - 0.5);
-      float c2 = abs(noise(vec2(x * 1.7 + 9.0, z * 0.4)) - 0.5);
-      float crack = (1.0 - smoothstep(0.0, 0.022, c)) + (1.0 - smoothstep(0.0, 0.018, c2)) * 0.6;
-      col *= 1.0 - clamp(crack, 0.0, 1.0) * 0.6;
+      float grain = noise(p * 43.0) * 0.64 + hash(floor(p * 86.0)) * 0.36;
+      col *= 0.78 + grain * 0.45;
+      vec2 fractured = p * vec2(1.7, 0.55) + vec2(noise(p * 3.8), noise(p * 3.2 + 7.0)) * 0.17;
+      float c = abs(noise(fractured) - 0.5);
+      float crack = (1.0 - smoothstep(0.006, 0.021, c)) * smoothstep(0.45, 0.73, fbm(p * 0.33));
+      col *= 1.0 - crack * 0.44;
       float ashDrift = smoothstep(0.55, 0.8, fbm(p * vec2(0.15, 0.05) + 40.0));
-      col = mix(col, vec3(0.42, 0.38, 0.36), ashDrift * 0.45);
+      col = mix(col, vec3(0.58, 0.42, 0.27), ashDrift * 0.32);
       float stain = smoothstep(0.64, 0.74, fbm(p * 0.25 + 17.0));
-      col = mix(col, vec3(0.2, 0.03, 0.03), stain * 0.6);
+      col = mix(col, vec3(0.16, 0.064, 0.036), stain * 0.43);
       float tread = step(0.5, fract(z * 3.0)) * 0.15 * step(abs(abs(x) - 2.3), 0.25) * smoothstep(0.5, 0.7, fbm(vec2(z * 0.05, x)));
       col *= 1.0 - tread;
       float ax = abs(x);
       float paintWear = smoothstep(0.25, 0.6, noise(p * 2.5));
       float edge = step(uHalf - 0.55, ax) * step(ax, uHalf - 0.3);
-      col = mix(col, vec3(0.9, 0.66, 0.22), edge * 0.85 * paintWear);
+      col = mix(col, vec3(0.93, 0.90, 0.79), edge * 0.85 * paintWear);
       float lane = 0.0;
       for (int i = -1; i <= 1; i += 2) { float lx = float(i) * uHalf / 3.0; lane += step(abs(x - lx), 0.13); }
       lane *= step(mod(z, 12.0), 5.0);
       col = mix(col, vec3(0.9, 0.88, 0.82), lane * 0.8 * paintWear);
-      float sh = smoothstep(uHalf - 0.25, uHalf + 0.6, ax + (noise(vec2(z * 0.3, x)) - 0.5) * 0.6);
-      col = mix(col, vec3(0.42, 0.3, 0.22) * (0.7 + n * 0.5), sh);
+      float sh = smoothstep(uHalf - 0.25, uHalf + 0.95, ax + (fbm(vec2(z * 0.48, x * 0.30)) - 0.5) * 1.25);
+      col = mix(col, vec3(0.61, 0.39, 0.235) * (0.84 + n * 0.24), sh);
       gl_FragColor = vec4(pow(col, vec3(2.2)), 1.0);
       #include <fog_fragment>
     }`
@@ -292,14 +274,11 @@ const groundMat = new THREE.ShaderMaterial({
     void main(){
       vec2 p = vec2(vW.x, vW.z - uOffset);
       float n = fbm(p * 0.08), m = fbm(p * 0.9);
-      vec3 sand = vec3(0.48, 0.31, 0.23), dark = vec3(0.2, 0.13, 0.12);
+      vec3 sand = vec3(0.66, 0.435, 0.256), dark = vec3(0.44, 0.26, 0.15);
       vec3 col = mix(dark, sand, smoothstep(0.25, 0.75, n)) * (0.8 + m * 0.4);
-      float ripple = sin(p.x * 1.3 + fbm(p * 0.2) * 8.0) * 0.5 + 0.5;
-      col *= 0.92 + ripple * 0.1;
-      float scorch = smoothstep(0.6, 0.7, fbm(p * 0.03 + 5.0));
-      col = mix(col, vec3(0.08, 0.06, 0.06), scorch * 0.75);
-      float embers = step(0.985, hash(floor(p * 2.0))) * scorch;
-      gl_FragColor = vec4(pow(col, vec3(2.2)) + vec3(2.0, 0.5, 0.08) * embers * 0.6, 1.0);
+      float ripple = sin(p.x * 3.63 + p.y * 0.77 + fbm(p * 0.12) * 15.0) * 0.5 + 0.5;
+      col *= 0.92 + ripple * 0.07 + noise(p * 24.0) * 0.07;
+      gl_FragColor = vec4(pow(col, vec3(2.2)), 1.0);
       #include <fog_fragment>
     }`
 });
@@ -349,16 +328,11 @@ const M = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughne
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const glow = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
 const mats = {
-  paint: shaderize(M(0x2c6e66, { metalness: 0.35, roughness: 0.55 }), 'rust', '#include <color_fragment>', RUST_CODE),
-  dark: M(0x1b181a), glass: M(0x14202a, { metalness: 0.7, roughness: 0.15 }),
-  steel: M(0x6e6a66, { metalness: 0.75, roughness: 0.38 }), tire: M(0x121012, { roughness: 1 }),
-  head: glow(6, 5, 3.2), tail: glow(5, 0.3, 0.15), bar: glow(5, 3.2, 1.2),
+  dark: M(0x282522),
   concrete: M(0x8c8682, { roughness: 1 }), stripe: M(0xd06a1e),
   wood: M(0x2e211a, { roughness: 1 }), ammo: M(0xd9a520, { emissive: 0x3a2400 }), med: M(0xe8e2d6, { emissive: 0x1a1a1a }),
   red: M(0xc0201a, { emissive: 0x300000 }), rail: M(0xa9a6a0, { metalness: 0.6, roughness: 0.5 })
 };
-const wreckColors = [0x3f4a52, 0x6a5a3a, 0x5b2d2d, 0x2f3d33, 0x5a5850].map(c => shaderize(M(c, { metalness: 0.3, roughness: 0.75 }), 'rust', '#include <color_fragment>', RUST_CODE));
-
 // soft round texture for smoke, dust and muzzle flash
 const softTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -371,62 +345,39 @@ const softTex = (() => {
 // ---------- player truck ----------
 const car = new THREE.Group();
 scene.add(car);
-const add = (geo, mat, x, y, z, parent = car) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
-let turret, muzzle;
-{
-  add(box(2.05, 0.4, 4.5), mats.dark, 0, 0.55, 0);                         // frame
-  add(box(2.0, 0.5, 1.6), mats.paint, 0, 0.98, -1.35);                       // hood
-  add(box(1.92, 0.8, 1.35), mats.paint, 0, 1.38, -0.05);                     // cab
-  add(box(1.96, 0.08, 1.4), mats.paint, 0, 1.82, -0.05);                     // cab roof lip
-  const ws = add(box(1.76, 0.62, 0.06), mats.glass, 0, 1.45, -0.74); ws.rotation.x = -0.32;
-  for (const s of [-1, 1]) {
-    add(box(0.04, 0.42, 0.9), mats.glass, s * 0.97, 1.48, -0.05);
-    for (let k = 0; k < 4; k++) add(box(0.05, 0.05, 0.9), mats.steel, s * 0.99, 1.33 + k * 0.1, -0.05); // window grille
-    add(box(0.06, 0.34, 3.7), mats.steel, s * 1.04, 0.86, 0.1);              // side armor plate
-    for (let z = -1.6; z <= 1.8; z += 0.55) add(box(0.04, 0.06, 0.06), mats.dark, s * 1.08, 0.95, z); // rivets
-    add(box(0.1, 0.42, 2.0), mats.paint, s * 0.95, 1.05, 1.5);               // bed walls
-    add(new THREE.CylinderGeometry(0.07, 0.07, 1.0, 8), mats.steel, s * 0.82, 2.0, 0.62);        // exhaust stack
-    const cageUp = add(new THREE.CylinderGeometry(0.05, 0.05, 1.0, 6), mats.dark, s * 0.9, 1.75, 0.9);
-    cageUp.rotation.x = 0.15;
-    add(box(0.35, 0.14, 0.05), mats.head, s * 0.68, 0.98, -2.16);            // headlights
-    add(box(0.3, 0.14, 0.05), mats.tail, s * 0.72, 1.05, 2.48);              // taillights
-  }
-  const cageTop = add(new THREE.CylinderGeometry(0.05, 0.05, 1.8, 6), mats.dark, 0, 2.22, 0.98); cageTop.rotation.z = Math.PI / 2;
-  add(box(1.9, 0.4, 0.08), mats.paint, 0, 1.05, 2.5);                        // tailgate
-  for (let i = -1.5; i <= 1.5; i++) add(box(0.22, 0.08, 0.1), mats.bar, i * 0.28, 1.9, -0.55); // roof light bar
-  const plow = add(box(2.5, 0.65, 0.12), mats.steel, 0, 0.6, -2.35); plow.rotation.x = 0.45;
-  for (let i = -2; i <= 2; i++) { const s = add(new THREE.ConeGeometry(0.08, 0.5, 6), mats.steel, i * 0.55, 0.55, -2.6); s.rotation.x = -Math.PI / 2; }
-  const spare = add(new THREE.CylinderGeometry(0.38, 0.38, 0.25, 14), mats.tire, 0.45, 1.0, 2.05); spare.rotation.x = Math.PI / 2 - 0.3;
-
-  turret = new THREE.Group(); turret.position.set(-0.2, 1.55, 1.35); car.add(turret);
-  add(new THREE.CylinderGeometry(0.28, 0.34, 0.25, 10), mats.dark, 0, 0, 0, turret);
-  add(box(0.36, 0.28, 0.6), mats.steel, 0, 0.25, 0, turret);
-  add(box(0.6, 0.4, 0.05), mats.steel, 0, 0.42, -0.35, turret);             // gun shield
-  const barrel = add(new THREE.CylinderGeometry(0.06, 0.07, 1.1, 8), mats.dark, 0, 0.28, -0.75, turret); barrel.rotation.x = Math.PI / 2;
-  muzzle = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: new THREE.Color(6, 3, 0.8), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-  muzzle.position.set(0, 0.28, -1.4); muzzle.scale.setScalar(1.1); muzzle.visible = false; turret.add(muzzle);
-}
-const wheels = [];
-for (const [x, z] of [[-1.05, -1.35], [1.05, -1.35], [-1.05, 1.55], [1.05, 1.55]]) {
-  const g = new THREE.Group(); g.position.set(x, 0.48, z);
-  const w = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.42, 16), mats.tire); w.rotation.z = Math.PI / 2; g.add(w);
-  for (let k = 0; k < 8; k++) { const kn = new THREE.Mesh(box(0.44, 0.1, 0.12), mats.tire); const a = k / 8 * Math.PI * 2; kn.position.set(0, Math.cos(a) * 0.48, Math.sin(a) * 0.48); kn.rotation.x = a; g.add(kn); }
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.44, 6), mats.steel); hub.rotation.z = Math.PI / 2; g.add(hub);
-  car.add(g); wheels.push(g);
-}
-// volumetric-looking headlight beams
-const beamMat = new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `varying vec2 vUv; void main(){ float a = pow(vUv.y, 2.5) * 0.18; gl_FragColor = vec4(vec3(1.0, 0.85, 0.6) * a, 1.0); }`
+const turret = new THREE.Group();
+turret.position.set(-0.20, 1.40, 1.17);
+car.add(turret);
+const wheelLocations = [[-1.05, -1.35], [1.05, -1.35], [-1.05, 1.55], [1.05, 1.55]];
+const muzzle = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: softTex, color: new THREE.Color(6, 3, 0.8), blending: THREE.AdditiveBlending,
+  depthWrite: false, transparent: true
+}));
+muzzle.position.set(0, 0.291, -1.42);
+muzzle.scale.setScalar(1.1);
+muzzle.visible = false;
+turret.add(muzzle);
+const wheels = wheelLocations.map(([x, z]) => {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, 0.48, z);
+  car.add(pivot);
+  return pivot;
 });
-for (const s of [-1, 1]) {
-  const b = new THREE.Mesh(new THREE.ConeGeometry(1.5, 11, 20, 1, true), beamMat);
-  b.rotation.x = Math.PI / 2; b.position.set(s * 0.68, 0.9, -2.2 - 5.5); b.rotation.z = s * 0.03;
-  car.add(b);
+const contactMaterial = new THREE.MeshBasicMaterial({
+  map: softTex, color: 0x211712, transparent: true, opacity: 0.68, depthWrite: false
+});
+const contactGeometry = new THREE.PlaneGeometry(4.3, 7.0);
+function groundContact(parent) {
+  const shadow = new THREE.Mesh(contactGeometry, contactMaterial);
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.021;
+  parent.add(shadow);
 }
-const headLight = new THREE.SpotLight(0xffe2b0, 40, 50, 0.5, 0.6, 1.5);
-headLight.position.set(0, 1, -2); car.add(headLight); car.add(headLight.target); headLight.target.position.set(0, 0, -20);
+groundContact(car);
+const headLight = new THREE.SpotLight(0xffe2b0, 58, 38, 0.48, 0.78, 1.65);
+headLight.position.set(0, 1, -2.42);
+headLight.target.position.set(0, 0, -19);
+car.add(headLight, headLight.target);
 
 const slots = [
   { side: -1, pos: new THREE.Vector3(-1.47, -0.3, -0.9), c: null },
@@ -437,7 +388,15 @@ const slots = [
 
 // ---------- Blender husk model ----------
 let huskModel;
-const huskAsset = new GLTFLoader().loadAsync('./assets/husk.glb');
+const assetLoader = new GLTFLoader();
+const huskAsset = assetLoader.loadAsync('./assets/husk.glb');
+const desertAsset = assetLoader.loadAsync('./assets/desert-road.glb');
+let wheelModel, wreckModel;
+function makeWheel(side) {
+  const wheel = wheelModel.clone();
+  wheel.rotation.y = side < 0 ? Math.PI : 0;
+  return wheel;
+}
 function makeHusk() {
   const g = huskModel.clone();
   const armL = g.getObjectByName('Arm_L'), armR = g.getObjectByName('Arm_R');
@@ -473,7 +432,7 @@ function poseGrip(husk, slot, sway) {
   // Wrist sits outside the bodywork and the curled fingers extend over the lip.
   const height = slot.pos.z < 0 ? 1.23 : 1.275;
   for (const [arm, forearm, hand, side] of [[armL, forearmL, handL, -1], [armR, forearmR, handR, 1]]) {
-    const z = slot.pos.z + slot.side * side * 0.205;
+    const z = slot.pos.z - slot.side * side * 0.205;
     p.wrist.set(slot.side * 1.145, height + 0.015, z).applyMatrix4(p.inverseHusk);
     p.grip.set(slot.side * 0.99, height + 0.005, z).applyMatrix4(p.inverseHusk);
     p.direction.subVectors(p.wrist, arm.position);
@@ -500,12 +459,30 @@ function poseGrip(husk, slot, sway) {
 
 // ---------- props ----------
 function makeWreck() {
-  const g = new THREE.Group(), mat = pick(wreckColors);
-  const b = new THREE.Mesh(box(2.1, 0.7, 4.2), mat); b.position.y = 0.5; g.add(b);
-  const c = new THREE.Mesh(box(1.8, 0.6, 2.0), mat); c.position.set(0, 1.1, 0.2); c.rotation.z = rand(-0.1, 0.1); g.add(c);
-  const w = new THREE.Mesh(box(1.82, 0.4, 1.8), mats.dark); w.position.set(0, 1.12, 0.2); g.add(w);
-  if (Math.random() < 0.5) { const fire = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: new THREE.Color(5, 1.6, 0.3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); fire.position.set(0, 1.6, -1.2); fire.scale.setScalar(2.2); g.add(fire); g.userData.fire = fire; }
-  g.rotation.y = rand(-0.4, 0.4); g.rotation.z = rand(-0.06, 0.06);
+  const g = new THREE.Group();
+  const shell = wreckModel.clone();
+  shell.rotation.set(rand(-0.11, 0.11), rand(-0.22, 0.22), rand(-0.12, 0.12));
+  shell.position.y = -0.09;
+  g.add(shell);
+  for (const side of [-1, 1]) {
+    for (const z of [-1.22, 1.30]) {
+      const wheel = makeWheel(side);
+      wheel.position.set(side * 0.90, 0.43, z);
+      wheel.scale.setScalar(0.89);
+      shell.add(wheel);
+    }
+  }
+  groundContact(g);
+  if (Math.random() < 0.32) {
+    const fire = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: softTex, color: new THREE.Color(4.1, 1.4, 0.34),
+      blending: THREE.AdditiveBlending, depthWrite: false, transparent: true
+    }));
+    fire.position.set(0.36, 1.22, -1.21);
+    fire.scale.setScalar(1.1);
+    g.add(fire);
+    g.userData.fire = fire;
+  }
   return g;
 }
 function makeBarrier() {
@@ -535,24 +512,92 @@ function makeCrate(kind) {
   return g;
 }
 
-// looping scenery
+// Thar highway scenery. Stations repeat as the road advances.
 const scenery = [];
-for (let i = 0; i < 30; i++) {
-  const g = new THREE.Group(), side = i % 2 ? 1 : -1;
-  if (i < 12) {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 8), mats.wood); p.position.y = 4; g.add(p);
-    const bar = new THREE.Mesh(box(2.2, 0.12, 0.12), mats.wood); bar.position.y = 7.4; g.add(bar);
-    g.position.set(side * (HALF + 4), 0, -i * 40);
-    if (Math.random() < 0.35) g.rotation.z = side * rand(0.08, 0.2);
-  } else if (i < 22) {
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.3, 5, 6), mats.wood); t.position.y = 2.5; g.add(t);
-    for (let k = 0; k < 3; k++) { const br = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.09, 2, 5), mats.wood); br.position.set(0, 3 + k * 0.6, 0); br.rotation.z = rand(-1.2, 1.2); br.rotation.y = rand(0, 6); br.position.x = Math.sin(br.rotation.z) * -0.8; g.add(br); }
-    g.position.set(side * rand(HALF + 8, 40), 0, -rand(0, 480));
-  } else {
-    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rand(0.8, 2.5)), mats.concrete); r.scale.y = 0.6; g.add(r);
-    g.position.set(side * rand(HALF + 6, 50), 0.3, -rand(0, 480));
+function placeScenery(root, x, z) {
+  root.position.set(x, 0, z);
+  scene.add(root);
+  scenery.push(root);
+}
+
+const duneMaterial = new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true });
+duneMaterial.onBeforeCompile = shader => {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec2 vSandPosition;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSandPosition = position.xz;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec2 vSandPosition;\n' + NOISE_GLSL)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 sand = vSandPosition;
+      float ripple = sin(dot(sand, vec2(3.15, 0.74)) + 13.5 * fbm(sand * .12));
+      diffuseColor.rgb *= .91 + .034 * ripple + .065 * noise(sand * 23.0);
+    `);
+};
+function dune(width, length, height, phase) {
+  const geometry = new THREE.PlaneGeometry(width, length, 40, 35);
+  geometry.rotateX(-Math.PI / 2);
+  const position = geometry.attributes.position;
+  const colors = new Float32Array(position.count * 3);
+  const cinnamon = new THREE.Color(0xb27a4f);
+  const ochre = new THREE.Color(0xc99460);
+  const tint = new THREE.Color();
+  for (let i = 0; i < position.count; i++) {
+    const u = position.getX(i) / width + 0.5, v = position.getZ(i) / length + 0.5;
+    const edge = Math.max(0, Math.sin(u * Math.PI)) ** 1.55 * Math.max(0, Math.sin(v * Math.PI)) ** 1.7;
+    const crest = 0.72 + 0.25 * Math.sin(u * 5.8 + Math.sin(v * 4.1 + phase) + phase);
+    position.setY(i, -0.045 + height * edge * crest);
+    tint.copy(cinnamon).lerp(ochre, 0.44 + 0.27 * Math.sin(u * 9 + v * 3.5 + phase)
+      + 0.07 * Math.sin(u * 107 + v * 12 + Math.sin(v * 7) * 2));
+    tint.toArray(colors, i * 3);
   }
-  scene.add(g); scenery.push(g);
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  return new THREE.Mesh(geometry, duneMaterial);
+}
+
+function buildDesertRoad(asset) {
+  const palmModel = asset.getObjectByName('DatePalm');
+  const campModel = asset.getObjectByName('RoadsideCamp');
+  const pavilionModel = asset.getObjectByName('SandstoneChhatri');
+
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 9; i++) {
+      const width = rand(27, 39), z = -20 - i * 55 + side * 9;
+      placeScenery(dune(width, rand(72, 94), rand(3.0, 6.4), i + side),
+        side * (HALF + width * 0.5 + rand(1, 3)), z);
+    }
+    for (let i = 0; i < 13; i++) {
+      const group = new THREE.Group();
+      const stone = new THREE.Mesh(box(.33, .72, .28), mats.concrete);
+      stone.position.y = .36;
+      const cap = new THREE.Mesh(box(.36, .22, .30), i % 4 === 0 ? mats.stripe : mats.dark);
+      cap.position.y = .63;
+      group.add(stone, cap);
+      placeScenery(group, side * (HALF + 0.75), 8 - i * 38 + side * 4);
+    }
+  }
+  for (const [side, z, type] of [[-1, -18, 'camp'], [1, -43, 'pavilion'], [-1, -101, 'pavilion'],
+    [1, -155, 'camp'], [1, -245, 'pavilion'], [-1, -305, 'camp'], [1, -382, 'camp'], [-1, -455, 'pavilion']]) {
+    const group = new THREE.Group();
+    const landmark = (type === 'camp' ? campModel : pavilionModel).clone();
+    landmark.rotation.y = rand(-0.55, 0.55);
+    group.add(landmark);
+    if (type === 'camp') {
+      const tent = campModel.clone();
+      tent.position.set(side * 3.2, 0, -4.9);
+      tent.scale.setScalar(0.77);
+      tent.rotation.y = -0.8;
+      group.add(tent);
+    }
+    for (const [x, dz, scale] of [[3.2, 2.0, 1], [4.1, -3.4, 0.76], [1.9, -7.2, 0.87]]) {
+      const palm = palmModel.clone();
+      palm.position.set(side * x, 0, dz);
+      palm.rotation.y = rand(0, 2 * Math.PI);
+      palm.scale.setScalar(scale);
+      group.add(palm);
+    }
+    placeScenery(group, side * rand(11.1, 13.3), z);
+  }
 }
 
 // ---------- particles ----------
@@ -768,13 +813,24 @@ function start() {
   $('menu').classList.add('hidden'); $('over').classList.add('hidden'); $('hud').classList.remove('hidden');
 }
 $('startBtn').onclick = start; $('againBtn').onclick = start;
-huskAsset.then(({ scene: asset }) => {
-  huskModel = asset.getObjectByName('Husk');
+Promise.all([huskAsset, desertAsset]).then(([{ scene: husk }, { scene: desert }]) => {
+  huskModel = husk.getObjectByName('Husk');
+  wreckModel = desert.getObjectByName('RoadWreck');
+  wheelModel = desert.getObjectByName('OffroadWheel');
+  car.add(desert.getObjectByName('DesertTruck'));
+  turret.add(desert.getObjectByName('BedMount'));
+  for (const pivot of wheels) pivot.add(makeWheel(Math.sign(pivot.position.x)));
+  const spare = makeWheel(1);
+  spare.position.set(0.51, 1.10, 1.87);
+  spare.rotation.set(0, 0, Math.PI / 2);
+  spare.scale.setScalar(0.91);
+  car.add(spare);
+  buildDesertRoad(desert);
   $('startBtn').disabled = false;
   $('assetStatus').classList.add('hidden');
 }).catch(error => {
-  console.error('Could not load the husk model', error);
-  $('assetStatus').textContent = 'The character model failed to load. Reload to try again.';
+  console.error('Could not load the game models', error);
+  $('assetStatus').textContent = 'The game models failed to load. Reload to try again.';
 });
 
 function gameOver() {
@@ -818,7 +874,7 @@ function update(dt) {
     emitT = 0.035;
     for (const s of [-1, 1]) {
       puff(car.localToWorld(tmpV.set(s * 1.05, 0.2, 1.9)), 0x9a7258, 0.7, 3.2, 0.9, 0.28, new THREE.Vector3(s * rand(0.5, 2), rand(0.3, 1.2), rand(-1, 1)));
-      if (Math.random() < 0.5) puff(car.localToWorld(tmpV.set(s * 0.82, 2.55, 0.62)), 0x262022, 0.35, 1.8, 0.7, 0.45, new THREE.Vector3(rand(-0.3, 0.3), rand(1.5, 2.5), 0));
+      if (Math.random() < 0.5) puff(car.localToWorld(tmpV.set(s * 0.64, 0.44, 2.31)), 0x413831, 0.27, 1.6, 0.65, 0.29, new THREE.Vector3(rand(-0.3, 0.3), rand(0.4, 0.8), 2));
     }
   }
 
@@ -932,7 +988,7 @@ function updateAlways(dt) {
   const move = sp * dt;
   if (state !== 'play') { offset += move; for (const w of wheels) w.rotation.x -= move / 0.48; car.position.x = Math.sin(shared.time.value * 0.4) * 1.5; }
   roadMat.uniforms.uOffset.value = offset; groundMat.uniforms.uOffset.value = offset; ashMat.uniforms.uOffset.value = offset;
-  for (const g of scenery) { g.position.z += move; if (g.position.z > 30) g.position.z -= 500; }
+  for (const g of scenery) { g.position.z += move; if (g.position.z > (g.isMesh ? 59 : 30)) g.position.z -= 500; }
   for (const p of particles) {
     if (!p.m.visible) continue;
     p.life -= dt; p.v.y -= 20 * dt;
@@ -959,9 +1015,9 @@ function updateAlways(dt) {
 
   const cx = car.position.x;
   shake = Math.max(0, shake - dt * 2);
-  camera.fov = 58 + THREE.MathUtils.clamp(sp - 30, 0, 30) * 0.35; camera.updateProjectionMatrix();
-  camera.position.set(cx * 0.65 + (Math.random() - 0.5) * shake, 5.2 + (Math.random() - 0.5) * shake, 9.2);
-  camera.lookAt(cx * 0.85, 1, -14);
+  camera.fov = 53 + THREE.MathUtils.clamp(sp - 30, 0, 30) * 0.35; camera.updateProjectionMatrix();
+  camera.position.set(cx * 0.65 + (Math.random() - 0.5) * shake, 4.52 + (Math.random() - 0.5) * shake, 8.2);
+  camera.lookAt(cx * 0.85, 0.72, -11);
   camera.rotation.z += -steer * 0.03;
   sky.position.copy(camera.position);
 }
