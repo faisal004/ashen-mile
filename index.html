@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ashen Mile</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0c080b; font-family: "Trebuchet MS", system-ui, sans-serif; color: #f1e4d0; user-select: none; }
+  canvas { display: block; cursor: crosshair; }
+  .stencil { font-family: Impact, "Haettenschweiler", "Arial Narrow Bold", "Arial Black", sans-serif; letter-spacing: 3px; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+
+  /* mile-marker sign */
+  .sign { position: absolute; top: 16px; left: 16px; background: #1e3a33; border: 3px solid #e9dcc2; border-radius: 6px; padding: 6px 14px 8px; box-shadow: 0 4px 0 #0008, inset 0 0 0 2px #1e3a33, inset 0 0 0 4px #e9dcc255; text-align: center; transform: rotate(-1.5deg); }
+  .sign .t { font-size: 11px; letter-spacing: 4px; color: #e9dcc2cc; }
+  .sign .v { font-size: 38px; line-height: 1; color: #f6ecd8; }
+  .tally { position: absolute; top: 108px; left: 18px; font-size: 13px; letter-spacing: 2px; text-shadow: 0 2px 3px #000; opacity: .9; }
+  .tally b { color: #ffb347; font-size: 16px; }
+
+  .gauge { position: absolute; top: 14px; right: 16px; width: 104px; height: 104px; border-radius: 50%; background: radial-gradient(circle, #1a1114ee 58%, #3a2a24 60%, #1a1114 72%); border: 3px solid #e9dcc244; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 4px 12px #0009; }
+  .gauge .v { font-size: 34px; line-height: 1; color: #ffd08a; }
+  .gauge .u { font-size: 10px; letter-spacing: 3px; opacity: .7; }
+
+  .bottom { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; gap: 20px; align-items: flex-end; }
+  .label { font-size: 11px; letter-spacing: 4px; opacity: .75; margin-bottom: 5px; }
+  .hull { width: min(300px, 52vw); height: 18px; background: #0009; border: 2px solid #e9dcc288; padding: 2px; transform: skewX(-12deg); }
+  .hull > div { height: 100%; width: 100%; background: repeating-linear-gradient(90deg, #ff8a2a 0 14px, transparent 14px 17px); transition: width .15s; }
+  .hull.low > div { background: repeating-linear-gradient(90deg, #ff3b2a 0 14px, transparent 14px 17px); animation: blink .4s infinite alternate; }
+  @keyframes blink { to { opacity: .45; } }
+  .ammo { font-size: 30px; line-height: 1; text-shadow: 0 2px 4px #000; color: #ffd08a; }
+  .ammo.low { color: #ff5a3a; }
+  #toast { position: absolute; top: 24%; left: 50%; transform: translateX(-50%) rotate(-2deg); font-size: 38px; color: #ffcf5a; text-shadow: 0 0 18px #ff6a1a, 0 3px 0 #4a1408; opacity: 0; transition: opacity .2s; white-space: nowrap; }
+
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(180deg, #0c070bcc 0%, #0c070b55 40%, #0c070bdd 100%); text-align: center; padding: 24px; }
+  .logo { position: relative; line-height: .9; }
+  .logo .a { display: block; font-size: clamp(64px, 14vw, 140px); background: linear-gradient(180deg, #ffe2a8 0%, #ff9a3c 45%, #b8361a 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 24px #ff5a1d66) drop-shadow(0 6px 0 #2a0a05); }
+  .logo .b { display: inline-block; margin-top: 6px; font-size: clamp(18px, 3vw, 26px); letter-spacing: 10px; padding: 4px 18px; background: #1e3a33; color: #f6ecd8; border: 2px solid #e9dcc2; border-radius: 4px; }
+  .screen p { max-width: 520px; line-height: 1.6; opacity: .88; margin: 18px 0 4px; }
+  .keys { display: grid; grid-template-columns: auto auto; gap: 6px 18px; margin: 16px 0 26px; text-align: left; font-size: 15px; background: #0006; padding: 14px 20px; border-left: 3px solid #ff8a2a; }
+  .keys b { color: #ffcf5a; font-weight: 400; }
+  button { pointer-events: auto; font-family: Impact, "Arial Black", sans-serif; font-size: 26px; letter-spacing: 6px; padding: 14px 52px; border: 0; background: linear-gradient(180deg, #ffb05a, #ff6a24); color: #2a0c04; cursor: pointer; clip-path: polygon(6% 0, 100% 0, 94% 100%, 0 100%); }
+  button:hover { filter: brightness(1.12); }
+  .hidden { display: none !important; }
+  .stat { font-size: 20px; margin: 4px 0; letter-spacing: 2px; }
+  .stat b { color: #ffcf5a; }
+  .sub { letter-spacing: 6px; opacity: .8; margin: 10px 0 22px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="hud" class="hidden">
+  <div class="sign stencil"><div class="t">MILE</div><div class="v" id="dist">0.00</div></div>
+  <div class="tally">SCORE <b id="score">0</b> &nbsp; KILLS <b id="kills">0</b></div>
+  <div class="gauge stencil"><div class="v" id="speed">0</div><div class="u">MPH</div></div>
+  <div id="toast" class="stencil"></div>
+  <div class="bottom">
+    <div><div class="label">HULL</div><div class="hull" id="hullBox"><div id="hp"></div></div></div>
+    <div><div class="label">AMMO</div><div class="ammo stencil" id="ammo">15</div></div>
+  </div>
+</div>
+
+<div id="menu" class="screen">
+  <div class="logo stencil"><span class="a">ASHEN</span><span class="b">MILE</span></div>
+  <p>The highway is full of ash husks. They leap onto your truck and tear at the hull. Swerve close to wrecks, barriers and guardrails to scrape them off, or shoot them with the bed gun.</p>
+  <div class="keys">
+    <b>A / D &nbsp;or&nbsp; ← / →</b><span>Steer</span>
+    <b>W / S &nbsp;or&nbsp; ↑ / ↓</b><span>Floor it / brake</span>
+    <b>Click</b><span>Shoot what you click</span>
+    <b>Space</b><span>Auto-shoot the nearest husk</span>
+  </div>
+  <button id="startBtn" disabled>DRIVE</button>
+  <p id="assetStatus" role="status">Loading the highway…</p>
+  <p id="bestMenu" style="opacity:.6;font-size:14px;letter-spacing:2px"></p>
+</div>
+
+<div id="over" class="screen hidden">
+  <div class="logo stencil"><span class="a" style="font-size:clamp(54px,11vw,110px)">WRECKED</span></div>
+  <div class="sub stencil" id="overReason">THE HUSKS GOT YOU</div>
+  <div class="stat">Distance <b id="oDist">0</b></div>
+  <div class="stat">Kills <b id="oKills">0</b></div>
+  <div class="stat">Score <b id="oScore">0</b></div>
+  <div class="stat" style="margin-bottom:26px">Best <b id="oBest">0</b></div>
+  <button id="againBtn">DRIVE AGAIN</button>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
+
+// ---------- constants ----------
+const ROAD_W = 14, HALF = ROAD_W / 2, CAR_LIMIT = 6.1, SPAWN_Z = -230, DESPAWN_Z = 25;
+const LANES = [-ROAD_W / 3, 0, ROAD_W / 3];
+const FOG_COL = new THREE.Color(0xb0604a);
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[(Math.random() * a.length) | 0];
+
+// ---------- renderer / scene / post ----------
+const PR = Math.min(devicePixelRatio, 2);
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setPixelRatio(PR);
+renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+
+const rt = new THREE.WebGLRenderTarget(innerWidth * PR, innerHeight * PR, { type: THREE.HalfFloatType, samples: 4 });
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(FOG_COL, 45, 215);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 800);
+
+scene.add(new THREE.HemisphereLight(0xffc0a0, 0x2a1a26, 1.15));
+const sun = new THREE.DirectionalLight(0xff9a5a, 2.6);
+sun.position.set(-30, 22, -60);
+scene.add(sun);
+const rim = new THREE.DirectionalLight(0x6a8aff, 0.6);
+rim.position.set(20, 10, 30);
+scene.add(rim);
+
+const shared = { time: { value: 0 } };
+
+// Full-screen pass: radial speed blur, chromatic aberration, filmic tone map, split-tone grade, vignette, grain, damage
+const postMat = new THREE.ShaderMaterial({
+  depthTest: false, depthWrite: false,
+  uniforms: {
+    tDiffuse: { value: rt.texture }, uRes: { value: new THREE.Vector2(innerWidth * PR, innerHeight * PR) },
+    uTime: shared.time, uSpeed: { value: 0 }, uDamage: { value: 0 }, uExposure: { value: 1.2 }
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uTime, uSpeed, uDamage, uExposure;
+    varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+    void main(){
+      vec2 c = vUv - 0.5; float r = length(c * vec2(uRes.x / uRes.y, 1.0));
+      float blur = uSpeed * 0.035 * smoothstep(0.15, 0.7, r);
+      vec3 col = vec3(0.0);
+      for (int i = 0; i < 6; i++) { float k = float(i) / 5.0; col += texture2D(tDiffuse, 0.5 + c * (1.0 - blur * k)).rgb; }
+      col /= 6.0;
+      vec2 ca = c * (0.004 + uSpeed * 0.004 + uDamage * 0.02) * r;
+      col.r = mix(col.r, texture2D(tDiffuse, vUv + ca).r, 0.85);
+      col.b = mix(col.b, texture2D(tDiffuse, vUv - ca).b, 0.85);
+      col = aces(col * uExposure);
+      col = pow(col, vec3(1.0 / 2.2));
+      float l = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(col, col * vec3(0.78, 0.95, 1.12), (1.0 - l) * 0.45);
+      col = mix(col, col * vec3(1.12, 0.98, 0.84), l * 0.35);
+      col = mix(vec3(l), col, 1.12);
+      col *= 1.0 - smoothstep(0.45, 1.05, r) * 0.7;
+      col = mix(col, vec3(0.55, 0.02, 0.02), clamp(uDamage, 0.0, 1.0) * smoothstep(0.25, 0.9, r) * 0.85);
+      col += (hash(vUv * uRes + fract(uTime * 13.0) * 91.0) - 0.5) * 0.07;
+      col *= 0.97 + 0.03 * sin(vUv.y * uRes.y * 1.5);
+      gl_FragColor = vec4(col, 1.0);
+    }`
+});
+const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat); quad.frustumCulled = false; postScene.add(quad);
+
+// ---------- shader helpers ----------
+const NOISE_GLSL = `
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+float fbm(vec2 p){ float v = 0.0, a = 0.5; for(int i=0;i<4;i++){ v += a*noise(p); p *= 2.03; a *= 0.5; } return v; }
+`;
+const NOISE3 = `
+float am_h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float am_n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(mix(am_h3(i), am_h3(i+vec3(1,0,0)), f.x), mix(am_h3(i+vec3(0,1,0)), am_h3(i+vec3(1,1,0)), f.x), f.y),
+             mix(mix(am_h3(i+vec3(0,0,1)), am_h3(i+vec3(1,0,1)), f.x), mix(am_h3(i+vec3(0,1,1)), am_h3(i+vec3(1,1,1)), f.x), f.y), f.z); }
+`;
+// Inject custom GLSL into a standard material (keeps lighting, adds procedural detail in object space)
+function shaderize(mat, key, anchor, code) {
+  mat.customProgramCacheKey = () => key;
+  mat.onBeforeCompile = s => {
+    s.uniforms.uTime = shared.time;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLocal;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLocal;\nuniform float uTime;\n' + NOISE3)
+      .replace(anchor, anchor + '\n' + code);
+  };
+  return mat;
+}
+const RUST_CODE = `
+  float rr = am_n3(vLocal * 2.2) * 0.65 + am_n3(vLocal * 9.0) * 0.35;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.28, 0.1, 0.035), smoothstep(0.6, 0.7, rr) * 0.85);
+  diffuseColor.rgb *= 0.85 + 0.3 * am_n3(vLocal * 30.0);`;
+const WORLD_VERT = `
+#include <fog_pars_vertex>
+varying vec3 vW;
+void main(){
+  vW = (modelMatrix * vec4(position, 1.0)).xyz;
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+
+// ---------- sky ----------
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { uTime: shared.time, uSun: { value: new THREE.Vector3(-0.32, 0.09, -1).normalize() }, uFog: { value: FOG_COL } },
+  vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `${NOISE_GLSL}
+    uniform float uTime; uniform vec3 uSun; uniform vec3 uFog; varying vec3 vDir;
+    void main(){
+      vec3 d = normalize(vDir); float h = d.y;
+      vec3 fogS = pow(uFog, vec3(1.0 / 2.2));
+      vec3 mid = vec3(0.46, 0.17, 0.25), top = vec3(0.05, 0.04, 0.11);
+      vec3 col = mix(fogS, mid, smoothstep(0.0, 0.2, h));
+      col = mix(col, top, smoothstep(0.2, 0.75, h));
+      float s = max(dot(d, uSun), 0.0);
+      col += vec3(1.0, 0.5, 0.2) * pow(s, 9.0) * 0.55;
+      float disc = smoothstep(0.9965, 0.998, s);
+      float bands = step(0.5, fract((d.y - uSun.y) * 160.0)) * step(d.y, uSun.y + 0.01);
+      col = mix(col, vec3(1.0, 0.85, 0.55), disc * (1.0 - bands * 0.85));
+      vec2 uv = d.xz / max(h + 0.12, 0.04);
+      float smoke = fbm(uv * 0.5 + vec2(uTime * 0.012, uTime * 0.004));
+      col = mix(col, vec3(0.12, 0.06, 0.09), smoothstep(0.5, 0.85, smoke) * smoothstep(0.03, 0.35, h) * 0.65);
+      if (h < 0.0) col = fogS;
+      gl_FragColor = vec4(pow(col, vec3(2.2)), 1.0);
+    }`
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(650, 32, 16), skyMat);
+sky.renderOrder = -1;
+scene.add(sky);
+
+// Distant mesas: flat stylized silhouettes in two depth layers
+const mesaMats = [new THREE.MeshBasicMaterial({ color: 0x8a4a44, fog: false }), new THREE.MeshBasicMaterial({ color: 0x4a2430, fog: false })];
+for (let layer = 0; layer < 2; layer++) {
+  for (let i = 0; i < 9; i++) {
+    const r = rand(25, 70), h = rand(12, 40) * (layer ? 0.8 : 1.2);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r * rand(0.55, 0.8), r, h, 6 + (i % 3)), mesaMats[layer]);
+    const ang = -Math.PI / 2 + (i / 8 - 0.5) * 2.6 + rand(-0.12, 0.12), dist = layer ? 380 : 520;
+    m.position.set(Math.cos(ang) * dist, h / 2 - 1, Math.sin(ang) * dist);
+    m.rotation.y = rand(0, 6);
+    scene.add(m);
+  }
+}
+
+// ---------- road & ground ----------
+const roadMat = new THREE.ShaderMaterial({
+  fog: true,
+  uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uOffset: { value: 0 }, uHalf: { value: HALF } }]),
+  vertexShader: WORLD_VERT,
+  fragmentShader: `${NOISE_GLSL}
+    #include <fog_pars_fragment>
+    uniform float uOffset; uniform float uHalf; varying vec3 vW;
+    void main(){
+      float x = vW.x, z = vW.z - uOffset;
+      vec2 p = vec2(x, z);
+      float n = fbm(p * 0.7);
+      vec3 col = vec3(0.16, 0.15, 0.16) * (0.7 + n * 0.6);
+      float wear = smoothstep(0.35, 0.75, fbm(p * 0.12 + 3.0));
+      col = mix(col, vec3(0.26, 0.21, 0.18), wear * 0.4);
+      float c = abs(noise(vec2(x * 0.5, z * 0.12)) - 0.5);
+      float c2 = abs(noise(vec2(x * 1.7 + 9.0, z * 0.4)) - 0.5);
+      float crack = (1.0 - smoothstep(0.0, 0.022, c)) + (1.0 - smoothstep(0.0, 0.018, c2)) * 0.6;
+      col *= 1.0 - clamp(crack, 0.0, 1.0) * 0.6;
+      float ashDrift = smoothstep(0.55, 0.8, fbm(p * vec2(0.15, 0.05) + 40.0));
+      col = mix(col, vec3(0.42, 0.38, 0.36), ashDrift * 0.45);
+      float stain = smoothstep(0.64, 0.74, fbm(p * 0.25 + 17.0));
+      col = mix(col, vec3(0.2, 0.03, 0.03), stain * 0.6);
+      float tread = step(0.5, fract(z * 3.0)) * 0.15 * step(abs(abs(x) - 2.3), 0.25) * smoothstep(0.5, 0.7, fbm(vec2(z * 0.05, x)));
+      col *= 1.0 - tread;
+      float ax = abs(x);
+      float paintWear = smoothstep(0.25, 0.6, noise(p * 2.5));
+      float edge = step(uHalf - 0.55, ax) * step(ax, uHalf - 0.3);
+      col = mix(col, vec3(0.9, 0.66, 0.22), edge * 0.85 * paintWear);
+      float lane = 0.0;
+      for (int i = -1; i <= 1; i += 2) { float lx = float(i) * uHalf / 3.0; lane += step(abs(x - lx), 0.13); }
+      lane *= step(mod(z, 12.0), 5.0);
+      col = mix(col, vec3(0.9, 0.88, 0.82), lane * 0.8 * paintWear);
+      float sh = smoothstep(uHalf - 0.25, uHalf + 0.6, ax + (noise(vec2(z * 0.3, x)) - 0.5) * 0.6);
+      col = mix(col, vec3(0.42, 0.3, 0.22) * (0.7 + n * 0.5), sh);
+      gl_FragColor = vec4(pow(col, vec3(2.2)), 1.0);
+      #include <fog_fragment>
+    }`
+});
+const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W + 3, 520, 1, 1), roadMat);
+road.rotation.x = -Math.PI / 2; road.position.set(0, 0, -230);
+scene.add(road);
+
+const groundMat = new THREE.ShaderMaterial({
+  fog: true,
+  uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uOffset: { value: 0 } }]),
+  vertexShader: WORLD_VERT,
+  fragmentShader: `${NOISE_GLSL}
+    #include <fog_pars_fragment>
+    uniform float uOffset; varying vec3 vW;
+    void main(){
+      vec2 p = vec2(vW.x, vW.z - uOffset);
+      float n = fbm(p * 0.08), m = fbm(p * 0.9);
+      vec3 sand = vec3(0.48, 0.31, 0.23), dark = vec3(0.2, 0.13, 0.12);
+      vec3 col = mix(dark, sand, smoothstep(0.25, 0.75, n)) * (0.8 + m * 0.4);
+      float ripple = sin(p.x * 1.3 + fbm(p * 0.2) * 8.0) * 0.5 + 0.5;
+      col *= 0.92 + ripple * 0.1;
+      float scorch = smoothstep(0.6, 0.7, fbm(p * 0.03 + 5.0));
+      col = mix(col, vec3(0.08, 0.06, 0.06), scorch * 0.75);
+      float embers = step(0.985, hash(floor(p * 2.0))) * scorch;
+      gl_FragColor = vec4(pow(col, vec3(2.2)) + vec3(2.0, 0.5, 0.08) * embers * 0.6, 1.0);
+      #include <fog_fragment>
+    }`
+});
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), groundMat);
+ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.03, -300);
+scene.add(ground);
+
+// Falling ash and embers, animated entirely in the vertex shader
+const ASH_N = 1800;
+const ashGeo = new THREE.BufferGeometry();
+{
+  const pos = new Float32Array(ASH_N * 3), seed = new Float32Array(ASH_N);
+  for (let i = 0; i < ASH_N; i++) { pos[i * 3] = rand(-45, 45); pos[i * 3 + 1] = rand(0, 22); pos[i * 3 + 2] = rand(0, 170); seed[i] = Math.random(); }
+  ashGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  ashGeo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+}
+const ashMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  uniforms: { uTime: shared.time, uOffset: { value: 0 }, uPR: { value: PR } },
+  vertexShader: `
+    attribute float aSeed; uniform float uTime, uOffset, uPR; varying float vEmber, vFade, vSeed;
+    void main(){
+      vec3 p = position;
+      p.z = mod(p.z + uOffset * 0.95, 170.0) - 155.0;
+      p.y = mod(p.y - uTime * (0.5 + aSeed * 0.9), 22.0);
+      p.x += sin(uTime * 0.6 + aSeed * 40.0) * 1.6;
+      vec4 mv = viewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * mv;
+      vEmber = step(0.86, aSeed); vSeed = aSeed;
+      gl_PointSize = mix(0.13, 0.2, vEmber) * 650.0 / max(-mv.z, 0.5) * uPR;
+      vFade = 1.0 - smoothstep(50.0, 140.0, -mv.z);
+    }`,
+  fragmentShader: `
+    uniform float uTime; varying float vEmber, vFade, vSeed;
+    void main(){
+      float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard;
+      float a = smoothstep(0.5, 0.0, d);
+      vec3 col = mix(vec3(0.16, 0.14, 0.14), vec3(3.0, 0.9, 0.2), vEmber);
+      float flick = mix(1.0, 0.55 + 0.45 * sin(uTime * 9.0 + vSeed * 80.0), vEmber);
+      gl_FragColor = vec4(col * flick * a * vFade, 1.0);
+    }`
+});
+const ash = new THREE.Points(ashGeo, ashMat); ash.frustumCulled = false; scene.add(ash);
+
+// ---------- materials ----------
+const M = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...extra });
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const glow = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
+const mats = {
+  paint: shaderize(M(0x2c6e66, { metalness: 0.35, roughness: 0.55 }), 'rust', '#include <color_fragment>', RUST_CODE),
+  dark: M(0x1b181a), glass: M(0x14202a, { metalness: 0.7, roughness: 0.15 }),
+  steel: M(0x6e6a66, { metalness: 0.75, roughness: 0.38 }), tire: M(0x121012, { roughness: 1 }),
+  head: glow(6, 5, 3.2), tail: glow(5, 0.3, 0.15), bar: glow(5, 3.2, 1.2),
+  concrete: M(0x8c8682, { roughness: 1 }), stripe: M(0xd06a1e),
+  wood: M(0x2e211a, { roughness: 1 }), ammo: M(0xd9a520, { emissive: 0x3a2400 }), med: M(0xe8e2d6, { emissive: 0x1a1a1a }),
+  red: M(0xc0201a, { emissive: 0x300000 }), rail: M(0xa9a6a0, { metalness: 0.6, roughness: 0.5 })
+};
+const wreckColors = [0x3f4a52, 0x6a5a3a, 0x5b2d2d, 0x2f3d33, 0x5a5850].map(c => shaderize(M(c, { metalness: 0.3, roughness: 0.75 }), 'rust', '#include <color_fragment>', RUST_CODE));
+
+// soft round texture for smoke, dust and muzzle flash
+const softTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, '#fff'); gr.addColorStop(0.4, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+
+// ---------- player truck ----------
+const car = new THREE.Group();
+scene.add(car);
+const add = (geo, mat, x, y, z, parent = car) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
+let turret, muzzle;
+{
+  add(box(2.05, 0.4, 4.5), mats.dark, 0, 0.55, 0);                         // frame
+  add(box(2.0, 0.5, 1.6), mats.paint, 0, 0.98, -1.35);                       // hood
+  add(box(1.92, 0.8, 1.35), mats.paint, 0, 1.38, -0.05);                     // cab
+  add(box(1.96, 0.08, 1.4), mats.paint, 0, 1.82, -0.05);                     // cab roof lip
+  const ws = add(box(1.76, 0.62, 0.06), mats.glass, 0, 1.45, -0.74); ws.rotation.x = -0.32;
+  for (const s of [-1, 1]) {
+    add(box(0.04, 0.42, 0.9), mats.glass, s * 0.97, 1.48, -0.05);
+    for (let k = 0; k < 4; k++) add(box(0.05, 0.05, 0.9), mats.steel, s * 0.99, 1.33 + k * 0.1, -0.05); // window grille
+    add(box(0.06, 0.34, 3.7), mats.steel, s * 1.04, 0.86, 0.1);              // side armor plate
+    for (let z = -1.6; z <= 1.8; z += 0.55) add(box(0.04, 0.06, 0.06), mats.dark, s * 1.08, 0.95, z); // rivets
+    add(box(0.1, 0.42, 2.0), mats.paint, s * 0.95, 1.05, 1.5);               // bed walls
+    add(new THREE.CylinderGeometry(0.07, 0.07, 1.0, 8), mats.steel, s * 0.82, 2.0, 0.62);        // exhaust stack
+    const cageUp = add(new THREE.CylinderGeometry(0.05, 0.05, 1.0, 6), mats.dark, s * 0.9, 1.75, 0.9);
+    cageUp.rotation.x = 0.15;
+    add(box(0.35, 0.14, 0.05), mats.head, s * 0.68, 0.98, -2.16);            // headlights
+    add(box(0.3, 0.14, 0.05), mats.tail, s * 0.72, 1.05, 2.48);              // taillights
+  }
+  const cageTop = add(new THREE.CylinderGeometry(0.05, 0.05, 1.8, 6), mats.dark, 0, 2.22, 0.98); cageTop.rotation.z = Math.PI / 2;
+  add(box(1.9, 0.4, 0.08), mats.paint, 0, 1.05, 2.5);                        // tailgate
+  for (let i = -1.5; i <= 1.5; i++) add(box(0.22, 0.08, 0.1), mats.bar, i * 0.28, 1.9, -0.55); // roof light bar
+  const plow = add(box(2.5, 0.65, 0.12), mats.steel, 0, 0.6, -2.35); plow.rotation.x = 0.45;
+  for (let i = -2; i <= 2; i++) { const s = add(new THREE.ConeGeometry(0.08, 0.5, 6), mats.steel, i * 0.55, 0.55, -2.6); s.rotation.x = -Math.PI / 2; }
+  const spare = add(new THREE.CylinderGeometry(0.38, 0.38, 0.25, 14), mats.tire, 0.45, 1.0, 2.05); spare.rotation.x = Math.PI / 2 - 0.3;
+
+  turret = new THREE.Group(); turret.position.set(-0.2, 1.55, 1.35); car.add(turret);
+  add(new THREE.CylinderGeometry(0.28, 0.34, 0.25, 10), mats.dark, 0, 0, 0, turret);
+  add(box(0.36, 0.28, 0.6), mats.steel, 0, 0.25, 0, turret);
+  add(box(0.6, 0.4, 0.05), mats.steel, 0, 0.42, -0.35, turret);             // gun shield
+  const barrel = add(new THREE.CylinderGeometry(0.06, 0.07, 1.1, 8), mats.dark, 0, 0.28, -0.75, turret); barrel.rotation.x = Math.PI / 2;
+  muzzle = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: new THREE.Color(6, 3, 0.8), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  muzzle.position.set(0, 0.28, -1.4); muzzle.scale.setScalar(1.1); muzzle.visible = false; turret.add(muzzle);
+}
+const wheels = [];
+for (const [x, z] of [[-1.05, -1.35], [1.05, -1.35], [-1.05, 1.55], [1.05, 1.55]]) {
+  const g = new THREE.Group(); g.position.set(x, 0.48, z);
+  const w = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.42, 16), mats.tire); w.rotation.z = Math.PI / 2; g.add(w);
+  for (let k = 0; k < 8; k++) { const kn = new THREE.Mesh(box(0.44, 0.1, 0.12), mats.tire); const a = k / 8 * Math.PI * 2; kn.position.set(0, Math.cos(a) * 0.48, Math.sin(a) * 0.48); kn.rotation.x = a; g.add(kn); }
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.44, 6), mats.steel); hub.rotation.z = Math.PI / 2; g.add(hub);
+  car.add(g); wheels.push(g);
+}
+// volumetric-looking headlight beams
+const beamMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `varying vec2 vUv; void main(){ float a = pow(vUv.y, 2.5) * 0.18; gl_FragColor = vec4(vec3(1.0, 0.85, 0.6) * a, 1.0); }`
+});
+for (const s of [-1, 1]) {
+  const b = new THREE.Mesh(new THREE.ConeGeometry(1.5, 11, 20, 1, true), beamMat);
+  b.rotation.x = Math.PI / 2; b.position.set(s * 0.68, 0.9, -2.2 - 5.5); b.rotation.z = s * 0.03;
+  car.add(b);
+}
+const headLight = new THREE.SpotLight(0xffe2b0, 40, 50, 0.5, 0.6, 1.5);
+headLight.position.set(0, 1, -2); car.add(headLight); car.add(headLight.target); headLight.target.position.set(0, 0, -20);
+
+const slots = [
+  { side: -1, pos: new THREE.Vector3(-1.47, -0.3, -0.9), c: null },
+  { side: -1, pos: new THREE.Vector3(-1.47, -0.3, 1.1), c: null },
+  { side: 1, pos: new THREE.Vector3(1.47, -0.3, -0.9), c: null },
+  { side: 1, pos: new THREE.Vector3(1.47, -0.3, 1.1), c: null },
+];
+
+// ---------- Blender husk model ----------
+let huskModel;
+const huskAsset = new GLTFLoader().loadAsync('./assets/husk.glb');
+function makeHusk() {
+  const g = huskModel.clone();
+  const armL = g.getObjectByName('Arm_L'), armR = g.getObjectByName('Arm_R');
+  const forearmL = g.getObjectByName('Forearm_L'), forearmR = g.getObjectByName('Forearm_R');
+  const handL = g.getObjectByName('Hand_L'), handR = g.getObjectByName('Hand_R');
+  const legL = g.getObjectByName('Leg_L'), legR = g.getObjectByName('Leg_R');
+  const head = g.getObjectByName('Head'), jaw = g.getObjectByName('Jaw');
+  head.rotation.z = rand(-0.17, 0.17);
+  g.scale.setScalar(rand(0.94, 1.08));
+  g.userData = { armL, armR, forearmL, forearmR, handL, handR, legL, legR, head, jaw };
+  return g;
+}
+
+const gripPose = {
+  inverseHusk: new THREE.Matrix4(),
+  aim: new THREE.Matrix4(),
+  wrist: new THREE.Vector3(),
+  grip: new THREE.Vector3(),
+  direction: new THREE.Vector3(),
+  pole: new THREE.Vector3(),
+  elbow: new THREE.Vector3(),
+  forearmRotation: new THREE.Quaternion(),
+  inverseUpper: new THREE.Quaternion(),
+  up: new THREE.Vector3(0, 1, 0)
+};
+
+function poseGrip(husk, slot, sway) {
+  const p = gripPose;
+  const { armL, armR, forearmL, forearmR, handL, handR } = husk.userData;
+  husk.updateMatrix();
+  p.inverseHusk.copy(husk.matrix).invert();
+
+  // Wrist sits outside the bodywork and the curled fingers extend over the lip.
+  const height = slot.pos.z < 0 ? 1.23 : 1.275;
+  for (const [arm, forearm, hand, side] of [[armL, forearmL, handL, -1], [armR, forearmR, handR, 1]]) {
+    const z = slot.pos.z + slot.side * side * 0.205;
+    p.wrist.set(slot.side * 1.145, height + 0.015, z).applyMatrix4(p.inverseHusk);
+    p.grip.set(slot.side * 0.99, height + 0.005, z).applyMatrix4(p.inverseHusk);
+    p.direction.subVectors(p.wrist, arm.position);
+    const upperLength = -forearm.position.z, lowerLength = -hand.position.z;
+    const distance = THREE.MathUtils.clamp(p.direction.length(), .05, upperLength + lowerLength - .001);
+    p.direction.normalize();
+    p.wrist.copy(arm.position).addScaledVector(p.direction, distance);
+
+    // Fix the elbow bend outward and down while solving for the stationary wrist.
+    p.pole.set(side * .6, -1, sway * .16);
+    p.pole.addScaledVector(p.direction, -p.pole.dot(p.direction)).normalize();
+    const along = (upperLength ** 2 - lowerLength ** 2 + distance ** 2) / (2 * distance);
+    const bend = Math.sqrt(Math.max(0, upperLength ** 2 - along ** 2));
+    p.elbow.copy(arm.position).addScaledVector(p.direction, along).addScaledVector(p.pole, bend);
+
+    arm.quaternion.setFromRotationMatrix(p.aim.lookAt(arm.position, p.elbow, p.up));
+    p.inverseUpper.copy(arm.quaternion).invert();
+    p.forearmRotation.setFromRotationMatrix(p.aim.lookAt(p.elbow, p.wrist, p.up));
+    forearm.quaternion.copy(p.forearmRotation).premultiply(p.inverseUpper);
+    hand.quaternion.setFromRotationMatrix(p.aim.lookAt(p.wrist, p.grip, p.up));
+    hand.quaternion.premultiply(p.forearmRotation.invert());
+  }
+}
+
+// ---------- props ----------
+function makeWreck() {
+  const g = new THREE.Group(), mat = pick(wreckColors);
+  const b = new THREE.Mesh(box(2.1, 0.7, 4.2), mat); b.position.y = 0.5; g.add(b);
+  const c = new THREE.Mesh(box(1.8, 0.6, 2.0), mat); c.position.set(0, 1.1, 0.2); c.rotation.z = rand(-0.1, 0.1); g.add(c);
+  const w = new THREE.Mesh(box(1.82, 0.4, 1.8), mats.dark); w.position.set(0, 1.12, 0.2); g.add(w);
+  if (Math.random() < 0.5) { const fire = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: new THREE.Color(5, 1.6, 0.3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); fire.position.set(0, 1.6, -1.2); fire.scale.setScalar(2.2); g.add(fire); g.userData.fire = fire; }
+  g.rotation.y = rand(-0.4, 0.4); g.rotation.z = rand(-0.06, 0.06);
+  return g;
+}
+function makeBarrier() {
+  const g = new THREE.Group();
+  const b = new THREE.Mesh(box(3.0, 0.9, 0.7), mats.concrete); b.position.y = 0.45; g.add(b);
+  for (let i = -1; i <= 1; i++) { const s = new THREE.Mesh(box(0.4, 0.25, 0.72), mats.stripe); s.position.set(i * 0.9, 0.62, 0); s.rotation.z = 0.5; g.add(s); }
+  return g;
+}
+function makeRail(len) {
+  const g = new THREE.Group();
+  const r = new THREE.Mesh(box(0.15, 0.3, len), mats.rail); r.position.y = 0.75; g.add(r);
+  for (let z = -len / 2; z <= len / 2; z += 3) { const p = new THREE.Mesh(box(0.15, 0.9, 0.15), mats.wood); p.position.set(0, 0.45, z); g.add(p); }
+  return g;
+}
+function makeCrate(kind) {
+  const g = new THREE.Group();
+  if (kind === 'ammo') {
+    const b = new THREE.Mesh(box(1, 0.6, 0.7), mats.ammo); b.position.y = 0.5; g.add(b);
+    const s = new THREE.Mesh(box(1.02, 0.12, 0.72), mats.dark); s.position.y = 0.5; g.add(s);
+  } else {
+    const b = new THREE.Mesh(box(0.9, 0.9, 0.9), mats.med); b.position.y = 0.6; g.add(b);
+    const c1 = new THREE.Mesh(box(0.92, 0.2, 0.6), mats.red); c1.position.y = 0.6; g.add(c1);
+    const c2 = new THREE.Mesh(box(0.92, 0.6, 0.2), mats.red); c2.position.y = 0.6; g.add(c2);
+  }
+  const beacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: kind === 'ammo' ? new THREE.Color(3, 2, 0.3) : new THREE.Color(0.5, 3, 1), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  beacon.position.y = 0.6; beacon.scale.setScalar(2.4); g.add(beacon);
+  return g;
+}
+
+// looping scenery
+const scenery = [];
+for (let i = 0; i < 30; i++) {
+  const g = new THREE.Group(), side = i % 2 ? 1 : -1;
+  if (i < 12) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 8), mats.wood); p.position.y = 4; g.add(p);
+    const bar = new THREE.Mesh(box(2.2, 0.12, 0.12), mats.wood); bar.position.y = 7.4; g.add(bar);
+    g.position.set(side * (HALF + 4), 0, -i * 40);
+    if (Math.random() < 0.35) g.rotation.z = side * rand(0.08, 0.2);
+  } else if (i < 22) {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.3, 5, 6), mats.wood); t.position.y = 2.5; g.add(t);
+    for (let k = 0; k < 3; k++) { const br = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.09, 2, 5), mats.wood); br.position.set(0, 3 + k * 0.6, 0); br.rotation.z = rand(-1.2, 1.2); br.rotation.y = rand(0, 6); br.position.x = Math.sin(br.rotation.z) * -0.8; g.add(br); }
+    g.position.set(side * rand(HALF + 8, 40), 0, -rand(0, 480));
+  } else {
+    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rand(0.8, 2.5)), mats.concrete); r.scale.y = 0.6; g.add(r);
+    g.position.set(side * rand(HALF + 6, 50), 0.3, -rand(0, 480));
+  }
+  scene.add(g); scenery.push(g);
+}
+
+// ---------- particles ----------
+const partGeo = box(0.12, 0.12, 0.12);
+const partMats = { blood: new THREE.MeshBasicMaterial({ color: 0x4a0806 }), goo: glow(2.5, 0.7, 0.1), ash: new THREE.MeshBasicMaterial({ color: 0x3a3634 }), spark: glow(6, 3.5, 0.8), debris: mats.concrete };
+const particles = [];
+for (let i = 0; i < 400; i++) { const m = new THREE.Mesh(partGeo, partMats.blood); m.visible = false; scene.add(m); particles.push({ m, v: new THREE.Vector3(), life: 0 }); }
+let pIdx = 0;
+function burst(pos, n, kind, spread = 6, up = 5) {
+  for (let i = 0; i < n; i++) {
+    const p = particles[pIdx++ % particles.length];
+    p.m.material = partMats[kind]; p.m.visible = true; p.m.position.copy(pos);
+    p.m.scale.setScalar(rand(0.6, 1.6));
+    p.v.set(rand(-spread, spread), rand(1, up + 3), rand(-spread, spread));
+    p.life = rand(0.4, 1.0);
+  }
+}
+// soft sprites: dust, exhaust, ash clouds
+const puffs = [];
+for (let i = 0; i < 120; i++) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, transparent: true, depthWrite: false, opacity: 0 }));
+  s.visible = false; scene.add(s); puffs.push({ s, v: new THREE.Vector3(), life: 0, max: 1, size: 1, grow: 1, alpha: 0.4 });
+}
+let puffIdx = 0;
+function puff(pos, color, size, grow, life, alpha, vel) {
+  const p = puffs[puffIdx++ % puffs.length];
+  p.s.visible = true; p.s.position.copy(pos); p.s.material.color.set(color);
+  p.size = size; p.grow = grow; p.life = p.max = life; p.alpha = alpha; p.v.copy(vel);
+}
+
+const tracer = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: new THREE.Color(6, 4, 1.2) }));
+tracer.visible = false; scene.add(tracer);
+let tracerT = 0, muzzleT = 0, turretYaw = 0;
+
+// ---------- audio ----------
+let actx = null, engOsc = null, engOsc2 = null;
+function initAudio() {
+  if (actx) return;
+  actx = new (window.AudioContext || window.webkitAudioContext)();
+  const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 380;
+  const g = actx.createGain(); g.gain.value = 0.05;
+  engOsc = actx.createOscillator(); engOsc.type = 'sawtooth';
+  engOsc2 = actx.createOscillator(); engOsc2.type = 'square';
+  const g2 = actx.createGain(); g2.gain.value = 0.4;
+  engOsc.connect(f); engOsc2.connect(g2).connect(f); f.connect(g).connect(actx.destination);
+  engOsc.start(); engOsc2.start();
+}
+function noiseHit(dur, freq, vol) {
+  if (!actx) return;
+  const len = actx.sampleRate * dur, buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+  const s = actx.createBufferSource(); s.buffer = buf;
+  const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq;
+  const g = actx.createGain(); g.gain.value = vol;
+  s.connect(f).connect(g).connect(actx.destination); s.start();
+}
+const sfx = { shot: () => noiseHit(0.15, 3000, 0.35), thud: () => noiseHit(0.3, 300, 0.8), scrape: () => noiseHit(0.35, 5000, 0.25), pickup: () => {
+  if (!actx) return; const o = actx.createOscillator(), g = actx.createGain(); o.frequency.setValueAtTime(500, actx.currentTime); o.frequency.linearRampToValueAtTime(1100, actx.currentTime + 0.15);
+  g.gain.setValueAtTime(0.15, actx.currentTime); g.gain.linearRampToValueAtTime(0, actx.currentTime + 0.2); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.2); } };
+
+// ---------- game state ----------
+const keys = {};
+let state = 'menu', objs = [], ragdolls = [];
+let carX, speed, steer, hp, ammo, dist, kills, bonus, shake, timers, time, offset, damageFlash = 0, lastHit = 'husk', emitT = 0;
+let best = +(localStorage.getItem('ashenMileBest') || 0);
+const $ = id => document.getElementById(id);
+$('bestMenu').textContent = best ? `BEST SCORE ${best}` : '';
+
+function reset() {
+  for (const o of objs) scene.remove(o.mesh);
+  for (const r of ragdolls) scene.remove(r.mesh);
+  for (const s of slots) { if (s.c) car.remove(s.c.mesh), scene.remove(s.c.mesh); s.c = null; }
+  objs = []; ragdolls = [];
+  carX = 0; speed = 30; steer = 0; hp = 100; ammo = 15; dist = 0; kills = 0; bonus = 0; shake = 0; time = 0; offset = offset || 0;
+  timers = { husk: 1.5, lurker: 3, wreck: 2.5, barrier: 6, rail: 4, ammo: 7, med: 25 };
+}
+
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.opacity = 0, 900); }
+function hurt(n, why = 'husk') { hp -= n; lastHit = why; damageFlash = Math.min(1, damageFlash + n / 25); }
+
+// ---------- spawning ----------
+function addObj(o) { o.mesh.position.set(o.x, 0, o.z); scene.add(o.mesh); objs.push(o); return o; }
+function spawnHusk(kind) {
+  const mesh = makeHusk();
+  let x;
+  if (kind === 'walker') { x = rand(-HALF + 1, HALF - 1); mesh.rotation.y = Math.PI; }
+  else { const s = Math.random() < 0.5 ? -1 : 1; x = s * rand(HALF + 0.8, HALF + 3); mesh.rotation.y = s < 0 ? -Math.PI / 2 : Math.PI / 2; }
+  const o = addObj({ type: 'husk', kind, mesh, x, z: SPAWN_Z + rand(-10, 10), w: 0.6, len: 0.6, hp: 2, phase: rand(0, 6), tried: false, state: 'idle' });
+  mesh.traverse(m => m.userData.owner = o);
+}
+function spawn(dt) {
+  const lvl = Math.min(dist / 1000, 8);
+  for (const k in timers) timers[k] -= dt;
+  if (timers.husk <= 0) { spawnHusk('walker'); timers.husk = Math.max(0.35, 1.4 - lvl * 0.15) * rand(0.6, 1.4); }
+  if (timers.lurker <= 0) { const n = 1 + ((Math.random() * (0.6 + lvl * 0.6)) | 0); for (let i = 0; i < Math.min(n, 4); i++) spawnHusk('lurker'); timers.lurker = Math.max(1.2, 3.2 - lvl * 0.3) * rand(0.7, 1.3); }
+  if (timers.wreck <= 0) { addObj({ type: 'solid', mesh: makeWreck(), x: pick(LANES) + rand(-0.8, 0.8), z: SPAWN_Z, w: 2.3, len: 4.3 }); timers.wreck = Math.max(1.0, 2.6 - lvl * 0.2) * rand(0.7, 1.3); }
+  if (timers.barrier <= 0) { addObj({ type: 'solid', mesh: makeBarrier(), x: pick(LANES), z: SPAWN_Z, w: 3.0, len: 0.8 }); timers.barrier = rand(4, 8); }
+  if (timers.rail <= 0) { const len = rand(18, 34), s = Math.random() < 0.5 ? -1 : 1; addObj({ type: 'rail', mesh: makeRail(len), x: s * (HALF + 0.35), z: SPAWN_Z, w: 0.2, len }); timers.rail = rand(3, 6); }
+  if (timers.ammo <= 0) { addObj({ type: 'ammo', mesh: makeCrate('ammo'), x: pick(LANES), z: SPAWN_Z, w: 1.4, len: 1.4 }); timers.ammo = rand(5, 9); }
+  if (timers.med <= 0) { addObj({ type: 'med', mesh: makeCrate('med'), x: pick(LANES), z: SPAWN_Z, w: 1.4, len: 1.4 }); timers.med = rand(18, 30); }
+}
+
+// ---------- husk helpers ----------
+const tmpV = new THREE.Vector3();
+function killHusk(o, pushX = 0) {
+  if (o.dead) return;
+  o.dead = true; kills++;
+  const wp = o.mesh.getWorldPosition(new THREE.Vector3());
+  if (o.mesh.parent === car) { car.remove(o.mesh); scene.add(o.mesh); o.mesh.position.copy(wp); o.mesh.rotation.y = car.rotation.y + (o.slot.side < 0 ? -Math.PI / 2 : Math.PI / 2); }
+  if (o.slot) { o.slot.c = null; o.slot = null; }
+  const at = wp.clone().setY(wp.y + 1.2);
+  burst(at, 10, 'goo'); burst(at, 12, 'ash'); burst(at, 6, 'blood');
+  for (let i = 0; i < 3; i++) puff(at, 0x6a625e, 1.2, 3, 0.9, 0.5, new THREE.Vector3(rand(-2, 2), rand(0.5, 2), rand(-1, 3)));
+  ragdolls.push({ mesh: o.mesh, v: new THREE.Vector3(pushX || rand(-4, 4), rand(4, 8), rand(2, 8)), spin: new THREE.Vector3(rand(-8, 8), rand(-4, 4), rand(-8, 8)), life: 2.5 });
+  const i = objs.indexOf(o); if (i >= 0) objs.splice(i, 1);
+}
+function freeSlot(side, preferFront) {
+  const s = slots.filter(s => s.side === side && !s.c);
+  if (!s.length) return null;
+  return preferFront ? s[0] : s[s.length - 1];
+}
+function startLeap(o, slot) {
+  o.state = 'leap'; o.slot = slot; slot.c = o; o.t = 0;
+  o.from = o.mesh.position.clone();
+  const i = objs.indexOf(o); if (i >= 0) objs.splice(i, 1);
+}
+function attach(o) {
+  o.state = 'clung'; o.clungT = 0;
+  scene.remove(o.mesh); car.add(o.mesh);
+  o.mesh.position.copy(o.slot.pos);
+  o.mesh.rotation.set(0, o.slot.side < 0 ? -Math.PI / 2 : Math.PI / 2, 0);
+  sfx.thud(); shake = Math.max(shake, 0.25);
+  toast('HUSK ON BOARD!');
+}
+function scrape(side) {
+  let n = 0;
+  for (const s of slots) if (s.side === side && s.c && s.c.state === 'clung') { killHusk(s.c, side * 9); n++; }
+  if (n) { bonus += 60 * n; sfx.scrape(); shake = Math.max(shake, 0.4); toast(n > 1 ? `SCRAPED x${n}!` : 'SCRAPED!'); }
+  tmpV.set(carX + side * 1.1, 0.8, -0.5); burst(tmpV, n ? 16 : 4, 'spark', 3, 3);
+}
+
+// ---------- shooting ----------
+const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function huskTargets() {
+  const list = [];
+  for (const o of objs) if (o.type === 'husk' && o.z > -90) list.push(o);
+  for (const s of slots) if (s.c) list.push(s.c);
+  return list;
+}
+function fireAt(o, point) {
+  if (ammo <= 0) { toast('OUT OF AMMO'); return; }
+  ammo--; sfx.shot();
+  const to = point || o.mesh.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.3, 0));
+  const tp = turret.getWorldPosition(new THREE.Vector3());
+  turretYaw = Math.atan2(-(to.x - tp.x), -(to.z - tp.z)) - car.rotation.y;
+  turret.rotation.y = turretYaw; turret.updateMatrixWorld(true);
+  const from = muzzle.getWorldPosition(new THREE.Vector3());
+  tracer.geometry.setFromPoints([from, to]); tracer.visible = true; tracerT = 0.06;
+  muzzle.visible = true; muzzleT = 0.05; muzzle.material.rotation = Math.random() * 6;
+  shake = Math.max(shake, 0.08);
+  if (!o) return;
+  o.hp--;
+  burst(to, 6, 'goo', 3, 3);
+  if (o.hp <= 0) { bonus += 25; killHusk(o); }
+}
+function shootClick(e) {
+  if (state !== 'play') return;
+  ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const targets = huskTargets();
+  const hits = raycaster.intersectObjects(targets.map(t => t.mesh), true);
+  if (hits.length) fireAt(hits[0].object.userData.owner, hits[0].point);
+  else fireAt(null, raycaster.ray.at(40, new THREE.Vector3()));
+}
+function autoShoot() {
+  if (state !== 'play') return;
+  const clung = slots.filter(s => s.c && s.c.state === 'clung').map(s => s.c);
+  let t = clung[0];
+  if (!t) {
+    let bestD = 1e9;
+    for (const o of objs) if (o.type === 'husk' && o.state === 'idle' && o.z < 2 && o.z > -60) { const d = -o.z + Math.abs(o.x - carX) * 3; if (d < bestD) { bestD = d; t = o; } }
+  }
+  if (t) fireAt(t); else toast('NO TARGET');
+}
+
+// ---------- input ----------
+const keyMap = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down' };
+addEventListener('keydown', e => {
+  if (keyMap[e.code]) { keys[keyMap[e.code]] = true; e.preventDefault(); }
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) autoShoot(); }
+  if (e.code === 'Enter' && state !== 'play') start();
+});
+addEventListener('keyup', e => { if (keyMap[e.code]) keys[keyMap[e.code]] = false; });
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch') {
+    const x = e.clientX / innerWidth;
+    if (x < 0.3) { keys.left = true; return; }
+    if (x > 0.7) { keys.right = true; return; }
+  }
+  shootClick(e);
+});
+addEventListener('pointerup', e => { if (e.pointerType === 'touch') keys.left = keys.right = false; });
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); rt.setSize(innerWidth * PR, innerHeight * PR);
+  postMat.uniforms.uRes.value.set(innerWidth * PR, innerHeight * PR);
+});
+
+function start() {
+  if (!huskModel) return;
+  initAudio(); if (actx.state === 'suspended') actx.resume();
+  reset(); state = 'play';
+  $('menu').classList.add('hidden'); $('over').classList.add('hidden'); $('hud').classList.remove('hidden');
+}
+$('startBtn').onclick = start; $('againBtn').onclick = start;
+huskAsset.then(({ scene: asset }) => {
+  huskModel = asset.getObjectByName('Husk');
+  $('startBtn').disabled = false;
+  $('assetStatus').classList.add('hidden');
+}).catch(error => {
+  console.error('Could not load the husk model', error);
+  $('assetStatus').textContent = 'The character model failed to load. Reload to try again.';
+});
+
+function gameOver() {
+  state = 'over';
+  const score = Math.floor(dist) + bonus;
+  if (score > best) { best = score; localStorage.setItem('ashenMileBest', best); }
+  $('overReason').textContent = lastHit === 'crash' ? 'YOU HIT THE WRECKAGE' : 'THE HUSKS TORE YOU APART';
+  $('oDist').textContent = (dist / 1609.34).toFixed(2) + ' miles'; $('oKills').textContent = kills; $('oScore').textContent = score; $('oBest').textContent = best;
+  $('hud').classList.add('hidden'); $('over').classList.remove('hidden');
+}
+
+// ---------- main loop ----------
+const clock = new THREE.Clock();
+reset();
+const huskTmp = new THREE.Vector3();
+function update(dt) {
+  time += dt;
+  const lvl = Math.min(dist / 1000, 8);
+
+  const target = keys.up ? 58 : keys.down ? 16 : 32 + lvl * 1.5;
+  speed += (target - speed) * Math.min(1, dt * (keys.down ? 1.6 : 0.7));
+  const input = (keys.left ? -1 : 0) + (keys.right ? 1 : 0);
+  steer += (input - steer) * Math.min(1, dt * 7);
+  let pull = 0, clung = 0;
+  for (const s of slots) if (s.c && s.c.state === 'clung') { pull += s.side; clung++; }
+  carX += (steer * 13 + pull * 1.6 * (0.6 + 0.6 * Math.sin(time * 6))) * dt;
+  carX = THREE.MathUtils.clamp(carX, -CAR_LIMIT, CAR_LIMIT);
+  dist += speed * dt; offset += speed * dt;
+
+  car.position.x = carX;
+  car.rotation.y = -steer * 0.13;
+  car.rotation.z = steer * 0.05 + (clung ? Math.sin(time * 20) * 0.015 * clung : 0);
+  car.position.y = Math.sin(time * 30) * 0.015 * (speed / 40);
+  for (const w of wheels) w.rotation.x -= speed * dt / 0.48;
+  if (engOsc) { engOsc.frequency.value = 38 + speed * 1.5 + steer * 4; engOsc2.frequency.value = (38 + speed * 1.5) * 0.5; }
+  turretYaw *= Math.max(0, 1 - dt * 1.5); turret.rotation.y = turretYaw;
+
+  // dust from rear wheels, exhaust from stacks
+  emitT -= dt;
+  if (emitT <= 0) {
+    emitT = 0.035;
+    for (const s of [-1, 1]) {
+      puff(car.localToWorld(tmpV.set(s * 1.05, 0.2, 1.9)), 0x9a7258, 0.7, 3.2, 0.9, 0.28, new THREE.Vector3(s * rand(0.5, 2), rand(0.3, 1.2), rand(-1, 1)));
+      if (Math.random() < 0.5) puff(car.localToWorld(tmpV.set(s * 0.82, 2.55, 0.62)), 0x262022, 0.35, 1.8, 0.7, 0.45, new THREE.Vector3(rand(-0.3, 0.3), rand(1.5, 2.5), 0));
+    }
+  }
+
+  if (clung) hurt((2.6 + lvl * 0.4) * clung * dt);
+
+  spawn(dt);
+
+  const move = speed * dt;
+  for (let i = objs.length - 1; i >= 0; i--) {
+    const o = objs[i];
+    o.z += move;
+    if (o.type === 'husk') {
+      const u = o.mesh.userData;
+      o.phase += dt * 6;
+      u.legL.rotation.x = Math.sin(o.phase) * 0.5; u.legR.rotation.x = -Math.sin(o.phase) * 0.5;
+      u.armL.rotation.set(-1.15 + Math.sin(o.phase * 0.7) * 0.27, 0, -0.12);
+      u.armR.rotation.set(-1.15 - Math.sin(o.phase * 0.7) * 0.27, 0, 0.12);
+      u.forearmL.rotation.x = 0.27 + Math.sin(o.phase * 0.7) * 0.18;
+      u.forearmR.rotation.x = 0.27 - Math.sin(o.phase * 0.7) * 0.18;
+      u.jaw.rotation.x = -Math.abs(Math.sin(o.phase * 0.9)) * 0.23;
+      if (o.kind === 'walker' && o.z > -70) o.x += Math.sign(carX - o.x) * Math.min(1.8, Math.abs(carX - o.x)) * dt;
+      const dx = o.x - carX;
+      if (Math.abs(dx) < 1.45 && o.z > -2.9 && o.z < 2.2) {
+        hurt(3); speed *= 0.93; bonus += 15; sfx.thud(); shake = Math.max(shake, 0.2);
+        killHusk(o, Math.sign(dx || 1) * 6); continue;
+      }
+      if (!o.tried && o.z > -8 && o.z < 0.5 && Math.abs(dx) < 6) {
+        o.tried = true;
+        if (Math.random() < (o.kind === 'lurker' ? 0.6 + lvl * 0.06 : 0.35 + lvl * 0.05)) { const s = freeSlot(Math.sign(dx), o.z < -2); if (s) { startLeap(o, s); continue; } }
+      }
+    } else if (o.type === 'solid' || o.type === 'rail') {
+      if (o.mesh.userData.fire) { const f = o.mesh.userData.fire; f.scale.setScalar(2 + Math.sin(time * 18 + o.x) * 0.4); if (Math.random() < 0.25 && o.z > -120) puff(o.mesh.localToWorld(huskTmp.set(0, 1.8, -1.2)), 0x1c1618, 1.2, 4, 1.6, 0.5, new THREE.Vector3(rand(-0.5, 0.5), 3, 0)); }
+      const dx = Math.abs(o.x - carX), dz = Math.abs(o.z);
+      if (dz < o.len / 2 + 2.15) {
+        if (o.type === 'solid' && dx < o.w / 2 + 0.95 && !o.hit) {
+          o.hit = true; hurt(22, 'crash'); speed *= 0.4; sfx.thud(); shake = 0.9; toast('CRASH!');
+          const at = new THREE.Vector3(o.x, 1, o.z);
+          burst(at, 25, 'debris', 6, 6); burst(at, 18, 'spark', 5, 5);
+          for (let k = 0; k < 6; k++) puff(at, 0x2a2224, 1.5, 4, 1.4, 0.6, new THREE.Vector3(rand(-3, 3), rand(1, 4), rand(-2, 2)));
+          scene.remove(o.mesh); objs.splice(i, 1); continue;
+        } else if (dx < o.w / 2 + 2.3 && !o.hit) {
+          scrape(Math.sign(o.x - carX));
+          if (o.type === 'solid') o.hit = true;
+        }
+      }
+    } else if (o.type === 'ammo' || o.type === 'med') {
+      o.mesh.rotation.y += dt * 2; o.mesh.position.y = 0.2 + Math.sin(time * 4) * 0.15;
+      if (Math.abs(o.x - carX) < 1.7 && Math.abs(o.z) < 2.6) {
+        if (o.type === 'ammo') { ammo += 8; toast('+8 AMMO'); } else { hp = Math.min(100, hp + 30); toast('+30 HULL'); }
+        sfx.pickup(); scene.remove(o.mesh); objs.splice(i, 1); continue;
+      }
+    }
+    if (o.z > DESPAWN_Z) { scene.remove(o.mesh); objs.splice(i, 1); continue; }
+    o.mesh.position.x = o.x; o.mesh.position.z = o.z;
+  }
+
+  for (const s of slots) {
+    const o = s.c; if (!o) continue;
+    const u = o.mesh.userData;
+    if (o.state === 'leap') {
+      o.t += dt / 0.45;
+      const to = car.localToWorld(s.pos.clone());
+      o.from.z += move * (1 - o.t);
+      o.mesh.position.lerpVectors(o.from, to, Math.min(o.t, 1));
+      o.mesh.position.y += Math.sin(Math.min(o.t, 1) * Math.PI) * 2.2;
+      const reach = Math.min(o.t, 1);
+      u.armL.rotation.set(-0.5 + reach * 0.9, 0, -0.24);
+      u.armR.rotation.set(-0.5 + reach * 0.9, 0, 0.24);
+      u.forearmL.rotation.x = u.forearmR.rotation.x = 0.4 - reach * 0.3;
+      u.jaw.rotation.x = -0.28;
+      const facing = s.side * Math.PI / 2;
+      o.mesh.rotation.y += Math.atan2(Math.sin(facing - o.mesh.rotation.y), Math.cos(facing - o.mesh.rotation.y))
+        * Math.min(1, dt * 9);
+      if (o.t >= 1) attach(o);
+    } else {
+      o.clungT += dt;
+      const k = Math.sin(o.clungT * 9 + s.pos.z);
+      u.legL.rotation.x = 0.6 + k * 0.2; u.legR.rotation.x = 0.4 - k * 0.2;
+      u.jaw.rotation.x = -0.15 - Math.abs(k) * 0.28;
+      u.head.rotation.y = -s.side * 0.27 + k * 0.08;
+      o.mesh.rotation.x = -0.12 + Math.sin(o.clungT * 4) * 0.045;
+      poseGrip(o.mesh, s, k);
+      if (Math.random() < dt * 3) burst(car.localToWorld(huskTmp.set(s.pos.x * 0.85, 1.0, s.pos.z)), 3, 'spark', 1.5, 1);
+    }
+  }
+
+  for (let i = ragdolls.length - 1; i >= 0; i--) {
+    const r = ragdolls[i];
+    r.v.y -= 22 * dt;
+    r.mesh.position.addScaledVector(r.v, dt); r.mesh.position.z += move;
+    r.mesh.rotation.x += r.spin.x * dt; r.mesh.rotation.y += r.spin.y * dt; r.mesh.rotation.z += r.spin.z * dt;
+    if (r.mesh.position.y < 0) { r.mesh.position.y = 0; r.v.y *= -0.3; r.v.x *= 0.6; r.v.z *= 0.6; r.spin.multiplyScalar(0.5); }
+    r.life -= dt;
+    if (r.life < 0 || r.mesh.position.z > DESPAWN_Z) { scene.remove(r.mesh); ragdolls.splice(i, 1); }
+  }
+
+  $('dist').textContent = (dist / 1609.34).toFixed(2);
+  $('speed').textContent = Math.round(speed * 2.237);
+  $('score').textContent = Math.floor(dist) + bonus;
+  $('kills').textContent = kills;
+  $('ammo').textContent = ammo;
+  $('ammo').classList.toggle('low', ammo < 4);
+  $('hp').style.width = Math.max(0, hp) + '%';
+  $('hullBox').classList.toggle('low', hp < 30);
+  if (hp <= 0) gameOver();
+}
+
+function updateAlways(dt) {
+  shared.time.value += dt;
+  const sp = state === 'play' ? speed : 20;
+  const move = sp * dt;
+  if (state !== 'play') { offset += move; for (const w of wheels) w.rotation.x -= move / 0.48; car.position.x = Math.sin(shared.time.value * 0.4) * 1.5; }
+  roadMat.uniforms.uOffset.value = offset; groundMat.uniforms.uOffset.value = offset; ashMat.uniforms.uOffset.value = offset;
+  for (const g of scenery) { g.position.z += move; if (g.position.z > 30) g.position.z -= 500; }
+  for (const p of particles) {
+    if (!p.m.visible) continue;
+    p.life -= dt; p.v.y -= 20 * dt;
+    p.m.position.addScaledVector(p.v, dt); p.m.position.z += move;
+    p.m.rotation.x += dt * 8;
+    if (p.m.position.y < 0.05) { p.m.position.y = 0.05; p.v.set(0, 0, 0); }
+    if (p.life <= 0) p.m.visible = false;
+  }
+  for (const p of puffs) {
+    if (!p.s.visible) continue;
+    p.life -= dt;
+    if (p.life <= 0) { p.s.visible = false; continue; }
+    const k = 1 - p.life / p.max;
+    p.s.position.addScaledVector(p.v, dt); p.s.position.z += move;
+    p.s.scale.setScalar(p.size + p.grow * k);
+    p.s.material.opacity = p.alpha * (1 - k) * Math.min(1, k * 6);
+  }
+  if (tracerT > 0) { tracerT -= dt; if (tracerT <= 0) tracer.visible = false; }
+  if (muzzleT > 0) { muzzleT -= dt; if (muzzleT <= 0) muzzle.visible = false; }
+  damageFlash = Math.max(0, damageFlash - dt * 1.5);
+  const lowHp = state === 'play' && hp < 30 ? (0.25 + 0.15 * Math.sin(shared.time.value * 6)) * (1 - hp / 30) : 0;
+  postMat.uniforms.uDamage.value = Math.max(damageFlash, lowHp);
+  postMat.uniforms.uSpeed.value = THREE.MathUtils.clamp((sp - 28) / 30, 0, 1);
+
+  const cx = car.position.x;
+  shake = Math.max(0, shake - dt * 2);
+  camera.fov = 58 + THREE.MathUtils.clamp(sp - 30, 0, 30) * 0.35; camera.updateProjectionMatrix();
+  camera.position.set(cx * 0.65 + (Math.random() - 0.5) * shake, 5.2 + (Math.random() - 0.5) * shake, 9.2);
+  camera.lookAt(cx * 0.85, 1, -14);
+  camera.rotation.z += -steer * 0.03;
+  sky.position.copy(camera.position);
+}
+
+function loop() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (state === 'play') update(dt);
+  updateAlways(dt);
+  renderer.setRenderTarget(rt); renderer.render(scene, camera);
+  renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+  requestAnimationFrame(loop);
+}
+steer = 0;
+loop();
+</script>
+</body>
+</html>
